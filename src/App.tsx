@@ -1,5 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, Plus, Printer, X } from 'lucide-react';
+import { type User } from 'firebase/auth';
+import { FileSpreadsheet, LogOut, Plus, Printer, ShieldAlert, X } from 'lucide-react';
+import { LoginView } from './components/LoginView';
+import { SerangCrestSvg } from './components/SerangCrestSvg';
+import { UserManagementView } from './components/UserManagementView';
+import {
+  type AppUserProfile,
+  logoutFromApp,
+  subscribeAuthState,
+  subscribeOwnUserProfile,
+  syncUserProfile,
+} from './firebase';
 import { DataManagerView } from './components/DataManagerView';
 import { DmDataManagerView } from './components/DmDataManagerView';
 import { DmReportSheet } from './components/DmReportSheet';
@@ -133,7 +144,7 @@ type ReportModule =
   | 'odgj'
   | 'tbc'
   | 'hiv';
-type AppTab = 'laporan' | 'data' | 'ringkasan' | 'pengaturan';
+type AppTab = 'laporan' | 'data' | 'ringkasan' | 'pengaturan' | 'manajemen_user';
 
 const VALID_MODULES: ReportModule[] = [
   'kematianibu',
@@ -343,7 +354,14 @@ const HT_FORMAT_OPTIONS: { id: HipertensiFormatId; label: string; desc: string }
   },
 ];
 
-export default function App() {
+function AuthenticatedWorkspace({
+  userProfile,
+  onLogout,
+}: {
+  userProfile: AppUserProfile;
+  onLogout: () => Promise<void>;
+}) {
+  const isAdmin = userProfile.role === 'admin';
   const [activeModule, setActiveModule] = useState<ReportModule>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_MODULE_KEY);
@@ -691,6 +709,12 @@ export default function App() {
   const [newYearInput, setNewYearInput] = useState<number>(2026);
   const [cloneStructure, setCloneStructure] = useState<boolean>(true);
   const [toastMsg, setToastMsg] = useState<string>('');
+
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'manajemen_user') {
+      setActiveTab('laporan');
+    }
+  }, [isAdmin, activeTab]);
 
   useEffect(() => {
     try {
@@ -2216,13 +2240,16 @@ export default function App() {
           </div>
 
           {/* Nav Links (unboxed underlined active state) */}
-          <nav className="flex h-full items-center gap-6 overflow-x-auto">
+          <nav className="flex h-full items-center gap-5 overflow-x-auto">
             {(
               [
                 { id: 'laporan', label: 'Pratinjau Laporan' },
                 { id: 'data', label: 'Input & Kelola Data' },
                 { id: 'ringkasan', label: 'Ringkasan Capaian' },
                 { id: 'pengaturan', label: 'Kop & Tanda Tangan' },
+                ...(isAdmin
+                  ? [{ id: 'manajemen_user' as AppTab, label: 'Manajemen User' }]
+                  : []),
               ] as { id: AppTab; label: string }[]
             ).map((item) => {
               const isActive = activeTab === item.id;
@@ -2281,6 +2308,42 @@ export default function App() {
               <Printer className="h-3.5 w-3.5" />
               Cetak / PDF
             </button>
+
+            <div className="h-5 w-px bg-slate-200" aria-hidden="true" />
+
+            <div className="flex items-center gap-2">
+              <div className="hidden items-center gap-2 xl:flex">
+                <div className="text-right leading-tight">
+                  <div className="max-w-[130px] truncate text-[11px] font-semibold text-slate-800">
+                    {userProfile.displayName}
+                  </div>
+                  <div
+                    className="max-w-[130px] truncate text-[10px] text-slate-500"
+                    title={userProfile.email}
+                  >
+                    {userProfile.email}
+                  </div>
+                </div>
+                <span
+                  className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                    isAdmin
+                      ? 'border-teal-700 bg-teal-50 text-teal-900'
+                      : 'border-slate-300 bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  {isAdmin ? 'Admin' : 'User'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void onLogout()}
+                title={`Keluar (${userProfile.email})`}
+                className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Keluar</span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -3510,6 +3573,13 @@ export default function App() {
             onResetDefault={handleResetDefault}
           />
         )}
+
+        {activeTab === 'manajemen_user' && isAdmin && (
+          <UserManagementView
+            currentUser={userProfile}
+            onShowToast={showToast}
+          />
+        )}
       </main>
 
       {/* NEW REPORTING YEAR MODAL */}
@@ -3573,5 +3643,135 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [userProfile, setUserProfile] = useState<AppUserProfile | null>(null);
+  const [profileReady, setProfileReady] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAuthState((nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (!nextUser) {
+        setUserProfile(null);
+        setProfileReady(true);
+      } else {
+        setProfileReady(false);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !user) return;
+    let active = true;
+    let unsubscribeProfile: (() => void) | undefined;
+
+    const initProfile = async () => {
+      try {
+        const synced = await syncUserProfile(user);
+        if (!active) return;
+        if (synced) {
+          setUserProfile(synced);
+        }
+        unsubscribeProfile = subscribeOwnUserProfile(user.uid, (liveProfile) => {
+          if (!active) return;
+          if (liveProfile) {
+            setUserProfile(liveProfile);
+          }
+          setProfileReady(true);
+        });
+      } catch (err) {
+        console.error('Gagal memuat profil pengguna:', err);
+        if (active) {
+          setProfileReady(true);
+        }
+      }
+    };
+
+    void initProfile();
+
+    return () => {
+      active = false;
+      if (unsubscribeProfile) unsubscribeProfile();
+    };
+  }, [authReady, user]);
+
+  if (!authReady || (user && !profileReady)) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6 text-center">
+          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-teal-700" />
+          <p className="mt-3 text-xs font-medium text-slate-600">
+            Memeriksa sesi &amp; hak akses pengguna...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginView />;
+  }
+
+  if (userProfile && userProfile.status === 'inactive') {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6">
+          <div className="flex items-center gap-3 border-b border-slate-200 pb-4">
+            <SerangCrestSvg className="h-11 w-9 shrink-0" />
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Dinas Kesehatan Kabupaten Serang
+              </p>
+              <h1 className="text-sm font-bold text-slate-900">SIP-IKK</h1>
+            </div>
+          </div>
+          <div className="mt-4 flex items-start gap-3">
+            <div className="rounded border border-red-200 bg-red-50 p-2 text-red-700 shrink-0">
+              <ShieldAlert className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Akses Akun Dinonaktifkan
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Akun <strong className="text-slate-900">{userProfile.email}</strong> saat ini berstatus nonaktif. Silakan hubungi Administrator SIP-IKK untuk mengaktifkan kembali hak akses Anda.
+              </p>
+            </div>
+          </div>
+          <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              onClick={() => void logoutFromApp()}
+              className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Keluar
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const effectiveProfile: AppUserProfile = userProfile || {
+    uid: user.uid,
+    displayName: user.displayName || 'Operator',
+    email: user.email || '',
+    photoURL: user.photoURL || undefined,
+    role: 'user',
+    status: 'active',
+  };
+
+  return (
+    <AuthenticatedWorkspace
+      userProfile={effectiveProfile}
+      onLogout={logoutFromApp}
+    />
   );
 }
