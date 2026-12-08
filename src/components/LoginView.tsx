@@ -153,15 +153,17 @@ export function LoginView() {
           </div>
         </div>
 
-        <div className="w-full max-w-md mx-auto border-t border-slate-200 pt-4 text-[11px] leading-relaxed text-slate-500">
-          <div className="flex items-center gap-1.5 font-medium text-slate-700">
-            <LogIn className="h-3.5 w-3.5 text-teal-700" />
-            <span>Catatan Keamanan</span>
+        <div className="w-full max-w-md mx-auto pt-4">
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+              <LogIn className="h-4 w-4 text-teal-700 shrink-0" />
+              <span>Catatan Keamanan</span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+              Sesi login terhubung melalui autentikasi Google terverifikasi. Pastikan Anda keluar setelah selesai menggunakan perangkat bersama.
+            </p>
           </div>
-          <p className="mt-1">
-            Sesi login terhubung melalui autentikasi Google terverifikasi. Pastikan Anda keluar setelah selesai menggunakan perangkat bersama.
-          </p>
-          <p className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
+          <p className="mt-3.5 text-center text-xs font-semibold text-slate-800">
             All rights reserved Bagian Perencanaan by cuepsoft
           </p>
         </div>
