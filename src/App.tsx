@@ -2209,7 +2209,7 @@ function AuthenticatedWorkspace({
     <div className="min-h-screen bg-slate-100 text-slate-900">
       {/* TOP BAR (Hidden on print) */}
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-[1520px] items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8 lg:px-8">
           {/* Brand Wordmark + Module Switcher */}
           <div className="flex items-center gap-3 shrink-0">
             <span className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
@@ -2220,7 +2220,7 @@ function AuthenticatedWorkspace({
               value={activeModule}
               onChange={(e) => setActiveModule(e.target.value as ReportModule)}
               aria-label="Pilih Jenis Indikator Laporan"
-              className="max-w-[230px] rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-teal-600 focus:outline-none"
+              className="max-w-[210px] sm:max-w-[255px] rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-teal-600 focus:outline-none"
             >
               <option value="kematianibu">1.b.1 — Kematian Ibu (IKK 1.b.1)</option>
               <option value="stunting">1.b.2 — Prevalensi Stunting (IKK 1.b.2)</option>
@@ -2240,7 +2240,7 @@ function AuthenticatedWorkspace({
           </div>
 
           {/* Nav Links (unboxed underlined active state) */}
-          <nav className="flex h-full items-center gap-5 overflow-x-auto">
+          <nav className="flex h-full flex-1 items-center justify-start gap-6 overflow-x-auto px-2 lg:justify-center lg:gap-8">
             {(
               [
                 { id: 'laporan', label: 'Pratinjau Laporan' },
@@ -2258,7 +2258,7 @@ function AuthenticatedWorkspace({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative flex h-full items-center whitespace-nowrap text-xs font-semibold transition-colors ${
+                  className={`relative flex h-full items-center px-1 whitespace-nowrap text-xs lg:text-[13px] font-semibold transition-colors ${
                     isActive ? 'text-teal-800' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
